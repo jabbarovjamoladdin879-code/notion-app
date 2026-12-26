@@ -1,0 +1,30 @@
+name: varaq
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment: { POSTGRES_USER: varaq, POSTGRES_DB: varaq, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    command: postgres -c shared_buffers=64MB -c max_connections=40
+    mem_limit: 384m
+    volumes: ["db:/var/lib/postgresql/data"]
+    # ilova shu konteyner tarmog'ida: host firewall'i konteynerlararo trafikni to'sadi
+    ports: ["127.0.0.1:18530:3000"]
+    healthcheck: { test: pg_isready -U varaq -h 127.0.0.1, interval: 5s, retries: 12 }
+  app:
+    image: node:22-slim
+    restart: unless-stopped
+    network_mode: service:db
+    depends_on: { db: { condition: service_healthy, restart: true } }
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    working_dir: /app
+    volumes: ["./:/app:ro"]
+    environment:
+      NODE_ENV: production
+      ORIGIN: https://notion.wwwz.uz
+      DATABASE_URL: "postgres://varaq:${POSTGRES_PASSWORD}@127.0.0.1:5432/varaq"
+    command: node server/index.ts
+volumes: { db: {} }
